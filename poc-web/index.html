@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Login</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body>
+  <form id="f">
+    <input name="username" placeholder="Username" required>
+    <input name="password" type="password" placeholder="Password" required>
+    <div class="cf-turnstile" data-sitekey="YOUR_TURNSTILE_SITE_KEY"></div>
+    <button type="submit">Login</button>
+    <button id="replay" type="button" disabled>Replay last token</button>
+  </form>
+  <p id="status"></p>
+  <pre id="out"></pre>
+  <script>
+    const f = document.getElementById('f');
+    const s = document.getElementById('status');
+    const out = document.getElementById('out');
+    const replay = document.getElementById('replay');
+    let lastPayload = null;
+
+    async function send(payload) {
+      try {
+        const res = await fetch('http://localhost:8080/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        s.textContent = data.message || (res.ok ? 'Login successful.' : 'Request failed.');
+        out.textContent = JSON.stringify({ status: res.status, ...data }, null, 2);
+      } catch {
+        s.textContent = 'Request failed';
+      }
+    }
+
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      lastPayload = {
+        username: fd.get('username'),
+        password: fd.get('password'),
+        turnstileToken: fd.get('cf-turnstile-response') || ''
+      };
+      await send(lastPayload);
+      replay.disabled = !lastPayload.turnstileToken;
+      window.turnstile?.reset();
+    });
+
+    replay.addEventListener('click', () => lastPayload && send(lastPayload));
+  </script>
+</body>
+</html>

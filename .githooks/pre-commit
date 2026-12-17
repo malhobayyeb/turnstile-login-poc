@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+blocked_files=$(git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)\.env(\.|$)|\.(keystore|jks|p12)$|(^|/)local\.properties$|(^|/)application-local\.properties$' || true)
+if [ -n "$blocked_files" ]; then
+  echo "Commit blocked: sensitive or local-only file(s) staged:" >&2
+  echo "$blocked_files" >&2
+  exit 1
+fi
+
+staged_added=$(git diff --cached -U0 -- . ':!.githooks/*' | grep -E '^\+[^+]' || true)
+if printf '%s\n' "$staged_added" | grep -Eq '0x4[A-Za-z0-9_-]{18,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY'; then
+  echo "Commit blocked: possible Cloudflare Turnstile key or private key detected in staged changes." >&2
+  echo "Replace live keys with placeholders or load them from environment variables before committing." >&2
+  exit 1
+fi
+
+if printf '%s\n' "$staged_added" | grep -Eq '^\+(<<<<<<<|=======|>>>>>>>)'; then
+  echo "Commit blocked: unresolved merge conflict markers detected." >&2
+  exit 1
+fi
+
+if git diff --cached --name-only --diff-filter=ACM | grep -qx 'poc-backend/pom.xml'; then
+  staged_pom=$(git show :poc-backend/pom.xml)
+  if ! printf '%s\n' "$staged_pom" | grep -q '<version>2\.7\.16</version>' || ! printf '%s\n' "$staged_pom" | grep -q '<java\.version>1\.8</java\.version>'; then
+    echo "Commit blocked: poc-backend/pom.xml must stay pinned to Java 8 (<java.version>1.8</java.version>) and Spring Boot 2.7.16." >&2
+    exit 1
+  fi
+fi
+
+git diff --cached --name-only --diff-filter=ACM | while IFS= read -r file; do
+  case "$file" in
+    */gradle/wrapper/gradle-wrapper.jar) continue ;;
+  esac
+  if [ -f "$file" ]; then
+    size=$(wc -c < "$file")
+    if [ "$size" -gt 1048576 ]; then
+      echo "Commit blocked: file exceeds 1 MB ($file, ${size} bytes)." >&2
+      exit 1
+    fi
+  fi
+done

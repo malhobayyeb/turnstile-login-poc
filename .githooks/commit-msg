@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+
+msg_file="$1"
+subject=$(grep -v '^#' "$msg_file" | head -n 1 | tr -d '\r')
+
+case "$subject" in
+  Merge\ *|Revert\ *) exit 0 ;;
+esac
+
+if ! printf '%s\n' "$subject" | grep -Eq '^(feat|fix|refactor|chore|docs|style|perf|test|build|revert)(\([a-z0-9._-]+\))?!?: .{3,72}$'; then
+  echo "Commit message rejected: '$subject'" >&2
+  echo "Expected Conventional Commits format: <type>(<scope>): <summary>" >&2
+  echo "Example: feat(poc-backend): validate Turnstile tokens on /login" >&2
+  exit 1
+fi
