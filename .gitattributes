@@ -1,0 +1,66 @@
+# Default text normalization
+* text=auto eol=lf
+
+# Java & Kotlin (poc-backend, poc-android)
+*.java text eol=lf diff=java
+*.kt text eol=lf diff=kotlin
+*.kts text eol=lf diff=kotlin
+*.gradle text eol=lf
+*.properties text eol=lf
+
+# Web, config & docs (poc-web, CI, repo)
+*.html text eol=lf diff=html
+*.css text eol=lf diff=css
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf diff=markdown
+
+# Shell scripts, hooks & Windows scripts
+*.sh text eol=lf
+gradlew text eol=lf
+.githooks/* text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.jar binary
+*.war binary
+*.ear binary
+*.apk binary
+*.aab binary
+*.dex binary
+*.so binary
+*.zip binary
+*.gz binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.jks binary
+*.keystore binary
+*.p12 binary
+*.pfx binary
+
+# Collapse generated wrapper & lock files in GitHub diffs/stats
+**/gradlew linguist-generated=true
+**/gradlew.bat linguist-generated=true
+**/gradle/wrapper/* linguist-generated=true
+**/package-lock.json linguist-generated=true
+
+# Exclude repo-internal tooling from git archive exports
+.gitattributes export-ignore
+.gitignore export-ignore
+.gitmessage export-ignore
+.editorconfig export-ignore
+.githooks export-ignore
+.github export-ignore

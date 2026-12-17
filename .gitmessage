@@ -1,0 +1,7 @@
+# <type>(<scope>): <short imperative summary>
+#
+# Types:  feat | fix | refactor | chore | ci | docs
+# Scopes: poc-backend | poc-web | poc-android | git
+# Example: feat(poc-backend): add descriptive Turnstile error responses
+#
+# Body (optional): explain why, not just what.

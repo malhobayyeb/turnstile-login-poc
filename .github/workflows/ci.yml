@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check whitespace and conflict markers
+        run: git diff --check $(git hash-object -t tree /dev/null) HEAD -- . ':!poc-android/gradlew*'
+      - name: Reject hardcoded Turnstile keys and private keys
+        run: |
+          if grep -rnE '0x4[A-Za-z0-9_-]{18,}|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY' poc-backend poc-web poc-android --exclude-dir=target --exclude-dir=build --exclude-dir=.gradle; then
+            echo "Hardcoded key or secret detected." >&2
+            exit 1
+          fi
+
+  poc-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - run: mvn -f poc-backend/pom.xml -B package
+
+  poc-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check poc-web/server.mjs
+
+  poc-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - working-directory: poc-android
+        run: ./gradlew :app:assembleDebug
