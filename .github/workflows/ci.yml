@@ -43,7 +43,8 @@ jobs:
           cache: maven
       - run: mvn -f poc-backend/pom.xml -B package
       - name: Verify Java 8 bytecode (major version 52)
-        run: javap -v poc-backend/target/classes/com/example/turnstile/App.class | grep -q 'major version: 52'
+        run: |
+          javap -v poc-backend/target/classes/com/example/turnstile/App.class | grep -q 'major version: 52'
 
   poc-web:
     runs-on: ubuntu-latest

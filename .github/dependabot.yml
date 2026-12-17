@@ -6,7 +6,6 @@ updates:
       interval: weekly
     ignore:
       - dependency-name: "org.springframework.boot:*"
-        versions: ["*"]
   - package-ecosystem: gradle
     directory: /poc-android
     schedule:
