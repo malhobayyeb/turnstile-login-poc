@@ -1,21 +1,22 @@
 package com.example.turnstile;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.SocketTimeoutException;
-import java.net.http.HttpClient;
-import java.net.http.HttpTimeoutException;
-import java.time.Duration;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestClient;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.RestTemplate;
 
 @SpringBootApplication
 @RestController
@@ -27,13 +28,14 @@ public class App {
     private static final String VALID_USERNAME = "Mohammad";
     private static final String VALID_PASSWORD = "abcd1234";
 
-    private final RestClient http;
+    private final RestTemplate http;
+    private final ObjectMapper json = new ObjectMapper();
 
     public App() {
-        var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-        var factory = new JdkClientHttpRequestFactory(client);
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        this.http = RestClient.builder().requestFactory(factory).build();
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(5000);
+        factory.setReadTimeout(5000);
+        this.http = new RestTemplate(factory);
     }
 
     public static void main(String[] args) {
@@ -46,26 +48,34 @@ public class App {
         String username = str(body, "username");
         String password = str(body, "password");
 
-        if (token == null || token.isBlank()) {
+        if (isBlank(token)) {
             return fail(400, "missing-token", "Turnstile token is required. Complete the CAPTCHA before logging in.", null);
         }
         if (token.length() > 2048) {
             return fail(400, "invalid-token-length", "Turnstile token exceeds the maximum allowed length of 2048 characters.", null);
         }
-        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+        if (isBlank(username) || isBlank(password)) {
             return fail(400, "missing-credentials", "Username and password are required.", null);
         }
-        if (TURNSTILE_SECRET_KEY.isBlank() || "YOUR_TURNSTILE_SECRET_KEY".equals(TURNSTILE_SECRET_KEY)) {
+        if (isBlank(TURNSTILE_SECRET_KEY) || "YOUR_TURNSTILE_SECRET_KEY".equals(TURNSTILE_SECRET_KEY)) {
             return fail(500, "missing-secret", "Server Turnstile secret key is not configured.", null);
         }
 
+        Map<String, String> payload = new HashMap<String, String>();
+        payload.put("secret", TURNSTILE_SECRET_KEY);
+        payload.put("response", token.trim());
+
         Map<?, ?> res;
         try {
-            res = http.post()
-                    .uri("https://challenges.cloudflare.com/turnstile/v0/siteverify")
-                    .body(Map.of("secret", TURNSTILE_SECRET_KEY, "response", token.trim()))
-                    .retrieve()
-                    .body(Map.class);
+            res = http.postForObject(
+                    "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                    payload,
+                    Map.class);
+        } catch (HttpStatusCodeException ex) {
+            res = parseJson(ex.getResponseBodyAsString());
+            if (res == null) {
+                return fail(502, "turnstile-unavailable", "Cloudflare Turnstile returned HTTP " + ex.getRawStatusCode() + ".", null);
+            }
         } catch (Exception ex) {
             if (isTimeout(ex)) {
                 return fail(504, "turnstile-timeout", "Cloudflare Turnstile verification timed out. Please try again.", null);
@@ -95,7 +105,7 @@ public class App {
             return fail(401, "invalid-credentials", "Invalid username or password.", res);
         }
 
-        var ok = new LinkedHashMap<String, Object>();
+        Map<String, Object> ok = new LinkedHashMap<String, Object>();
         ok.put("success", true);
         ok.put("code", "login-success");
         ok.put("message", "Login successful.");
@@ -105,54 +115,63 @@ public class App {
     }
 
     private ResponseEntity<Map<String, Object>> mapCloudflareError(Map<?, ?> res) {
-        List<?> codes = res.get("error-codes") instanceof List<?> list ? list : List.of();
+        Object rawCodes = res.get("error-codes");
+        List<?> codes = rawCodes instanceof List ? (List<?>) rawCodes : Collections.emptyList();
         String first = codes.isEmpty() ? "" : String.valueOf(codes.get(0));
-        return switch (first) {
-            case "timeout-or-duplicate" -> fail(
-                    403,
-                    first,
-                    "Turnstile token has expired or was already used. Refresh the CAPTCHA and try again.",
-                    res);
-            case "invalid-input-response" -> fail(
-                    403,
-                    first,
-                    "Turnstile token is invalid or malformed. Refresh the CAPTCHA and try again.",
-                    res);
-            case "missing-input-response" -> fail(
-                    400,
-                    first,
-                    "Turnstile token was missing in the Cloudflare verification request.",
-                    res);
-            case "bad-request" -> fail(
-                    400,
-                    first,
-                    "Cloudflare rejected the verification request as malformed.",
-                    res);
-            case "missing-input-secret" -> fail(
-                    500,
-                    first,
-                    "Server Turnstile secret key is missing.",
-                    res);
-            case "invalid-input-secret" -> fail(
-                    500,
-                    first,
-                    "Server Turnstile secret key was rejected by Cloudflare.",
-                    res);
-            case "internal-error" -> fail(
-                    502,
-                    first,
-                    "Cloudflare Turnstile encountered an internal error. Please try again.",
-                    res);
-            default -> fail(
-                    403,
-                    first.isEmpty() ? "verification-failed" : first,
-                    "Turnstile verification failed. Please complete the CAPTCHA again.",
-                    res);
-        };
+        switch (first) {
+            case "timeout-or-duplicate":
+                return fail(
+                        403,
+                        first,
+                        "Turnstile token has expired or was already used. Refresh the CAPTCHA and try again.",
+                        res);
+            case "invalid-input-response":
+                return fail(
+                        403,
+                        first,
+                        "Turnstile token is invalid or malformed. Refresh the CAPTCHA and try again.",
+                        res);
+            case "missing-input-response":
+                return fail(
+                        400,
+                        first,
+                        "Turnstile token was missing in the Cloudflare verification request.",
+                        res);
+            case "bad-request":
+                return fail(
+                        400,
+                        first,
+                        "Cloudflare rejected the verification request as malformed.",
+                        res);
+            case "missing-input-secret":
+                return fail(
+                        500,
+                        first,
+                        "Server Turnstile secret key is missing.",
+                        res);
+            case "invalid-input-secret":
+                return fail(
+                        500,
+                        first,
+                        "Server Turnstile secret key was rejected by Cloudflare.",
+                        res);
+            case "internal-error":
+                return fail(
+                        502,
+                        first,
+                        "Cloudflare Turnstile encountered an internal error. Please try again.",
+                        res);
+            default:
+                return fail(
+                        403,
+                        first.isEmpty() ? "verification-failed" : first,
+                        "Turnstile verification failed. Please complete the CAPTCHA again.",
+                        res);
+        }
     }
 
     private static ResponseEntity<Map<String, Object>> fail(int status, String code, String message, Map<?, ?> turnstile) {
-        var body = new LinkedHashMap<String, Object>();
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("success", false);
         body.put("code", code);
         body.put("message", message);
@@ -163,12 +182,31 @@ public class App {
     }
 
     private static String str(Map<String, Object> body, String key) {
-        return body != null && body.get(key) instanceof String s ? s : null;
+        if (body == null) {
+            return null;
+        }
+        Object value = body.get(key);
+        return value instanceof String ? (String) value : null;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private Map<?, ?> parseJson(String raw) {
+        if (isBlank(raw)) {
+            return null;
+        }
+        try {
+            return json.readValue(raw, Map.class);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private static boolean isTimeout(Throwable ex) {
         for (Throwable t = ex; t != null; t = t.getCause()) {
-            if (t instanceof HttpTimeoutException || t instanceof SocketTimeoutException) {
+            if (t instanceof SocketTimeoutException) {
                 return true;
             }
         }

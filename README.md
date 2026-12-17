@@ -1,20 +1,20 @@
 # Cloudflare Turnstile Login POC
 
-Minimal, standalone proof-of-concept demonstrating server-side Cloudflare Turnstile verification across a Spring Boot API, a vanilla web frontend, and a Kotlin Android app—without requiring your backend to run on Cloudflare.
+Minimal, standalone proof-of-concept demonstrating server-side Cloudflare Turnstile verification across a Spring Boot 2.7.16 (Java 8) API, a vanilla web frontend, and a Kotlin Android app—without requiring your backend to run on Cloudflare.
 
 > **POC Disclaimer:** Hardcoded demo credentials (`Mohammad` / `abcd1234`), open CORS (`@CrossOrigin`), and Android cleartext local HTTP (`10.0.2.2:8080`) are strictly for local testing. Harden authentication, CORS, TLS, and secret management before production use.
 
 ## Structure
 
-- `poc-backend/` — Spring Boot 3 (Java 17/21) API exposing `POST /login` with server-side Cloudflare Siteverify validation, `localhost` hostname enforcement, and descriptive JSON error responses.
+- `poc-backend/` — Spring Boot 2.7.16 (Java 8) API exposing `POST /login` with server-side Cloudflare Siteverify validation, `localhost` hostname enforcement, and descriptive JSON error responses.
 - `poc-web/` — Zero-dependency HTML + Node HTTP server (`http://localhost:3000`) displaying a login form, Turnstile widget, raw Cloudflare response, and a single-use token replay button.
 - `poc-android/` — Minimal Kotlin Android app (zero third-party UI/HTTP libraries) embedding Turnstile in a `WebView` (`https://localhost` base origin) and posting tokens natively to `http://10.0.2.2:8080/login`.
 
 ## Prerequisites
 
-- Java 17+ and Maven 3.9+ (`poc-backend`)
+- Java 8 (JDK 1.8) and Maven 3.6+ (`poc-backend`, pinned to Spring Boot 2.7.16; building on JDK 9+ automatically enforces `--release 8`)
 - Node.js 18+ (`poc-web`)
-- Android SDK 34 + emulator/device (`poc-android`, optional)
+- Android SDK 34 + JDK 17 for Android Gradle Plugin 8.5 (`poc-android`, compiles to Java 8 bytecode; optional)
 - A Cloudflare account with a Turnstile widget
 
 ## Quick Start

@@ -26,6 +26,10 @@ jobs:
             echo "Hardcoded key or secret detected." >&2
             exit 1
           fi
+      - name: Enforce Java 8 and Spring Boot 2.7.16 stack
+        run: |
+          grep -q '<version>2\.7\.16</version>' poc-backend/pom.xml
+          grep -q '<java\.version>1\.8</java\.version>' poc-backend/pom.xml
 
   poc-backend:
     runs-on: ubuntu-latest
@@ -35,9 +39,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 8
           cache: maven
       - run: mvn -f poc-backend/pom.xml -B package
+      - name: Verify Java 8 bytecode (major version 52)
+        run: javap -v poc-backend/target/classes/com/example/turnstile/App.class | grep -q 'major version: 52'
 
   poc-web:
     runs-on: ubuntu-latest
